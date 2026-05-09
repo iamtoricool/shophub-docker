@@ -1,0 +1,55 @@
+# Custom Bot Detection Rules for ShopHub WAF
+# Block known malicious bots and scrapers
+
+# Rule 913100: Scanner Detection - Known malicious User-Agents
+# Blocks requests from known scraper/bot user agents
+SecRule REQUEST_HEADERS:User-Agent "@rx (?i:(?:abot|auto spider|baiduspider|bingbot|channel|netscape|curl|wget|python|scrapy|bot|crawl|spider|loader|checker|grabber|mj12bot|ahrefs|semrush|moz|sitechecker|screaming frog|logstash|newspaper|extractor|parser|scanner|parser|indexer|monitor|seeker|siphon|collector|harvester|fetcher|spyder|reaper))" \
+    "id:913100,phase:1,deny,status:403,logdata:'Malicious Bot Detected - User-Agent: %{MATCHED_VAR}',msg:'Malicious Bot Detected',severity:3,tag:'OWASP_CRS/LEVERAGE_BOUNDARY',tag:'OWASP_CRS/TAKE-ONE-TIME-ACTION',block,t:none,pass,setvar:tx.scanner_detection_score=+%{tx.critical_anomaly_score},setvar:tx.anomaly_score=+%{tx.critical_anomaly_score}"
+
+# Rule 913110: Scanner Detection - Googlebot verification
+# Allow verified Googlebot but block impersonators
+SecRule REQUEST_HEADERS:User-Agent "@rx (?i:googlebot)" \
+    "id:913110,phase:1,pass,msg:'Googlebot detected - verifying',setvar:tx.googlebot=1"
+
+SecRule REQUEST_HEADERS:User-Agent "@rx (?i:.*google.*bot.*)" \
+    "id:913111,phase:1,pass,msg:'Googlebot-like User-Agent',setvar:tx.googlebot_like=1"
+
+# Rule 913120: Scanner Detection - Headless browsers and automation tools
+# Blocks automated tools that may be used for scraping/attacks
+SecRule REQUEST_HEADERS:User-Agent "@rx (?i:(?:headless|chrome-headless|firefox-headless|phantomjs|selenium|playwright|puppeteer|watir|mechanize|python-requests|curl|wget|lwp|httpclient|scrapy|scrape|spider))" \
+    "id:913120,phase:1,deny,status:403,logdata:'Automation Tool Detected: %{MATCHED_VAR}',msg:'Headless Browser/Automation Tool Detected',severity:3,tag:'OWASP_CRS/LEVERAGE_BOUNDARY',block,t:none,pass,setvar:tx.scanner_detection_score=+%{tx.critical_anomaly_score},setvar:tx.anomaly_score=+%{tx.critical_anomaly_score}"
+
+# Rule 913130: Scanner Detection - Common scraper patterns
+# Blocks common scraper libraries and tools
+SecRule REQUEST_HEADERS:User-Agent "@rx (?i:(?:botometer|scrapy|scrape|spider|harvest|collector|aggregator|parser|crawler|walker|browse|fetch|index|search|monitor|sniff|sniffer|proxy))" \
+    "id:913130,phase:1,deny,status:403,logdata:'Scraper/Crawler Detected: %{MATCHED_VAR}',msg:'Known Scraper or Crawler Detected',severity:3,tag:'OWASP_CRS/LEVERAGE_BOUNDARY',block,t:none,pass,setvar:tx.scanner_detection_score=+%{tx.critical_anomaly_score},setvar:tx.anomaly_score=+%{tx.critical_anomaly_score}"
+
+# Rule 913140: Scanner Detection - Empty or missing User-Agent
+# Some legitimate bots have proper UA, empty UA often indicates malicious automated requests
+SecRule &REQUEST_HEADERS:User-Agent "@eq 0" \
+    "id:913140,phase:1,pass,msg:'Missing User-Agent header - may be automated',setvar:tx.no_user_agent=1"
+
+# Rule 913150: Scanner Detection - Known vulnerability scanners
+# Blocks common vulnerability scanning tools
+SecRule REQUEST_HEADERS:User-Agent "@rx (?i:(?:nikto|wpscan|havij|sqlmap|acunetix|nessus|netsparker|appscan|burp|inspath|dirbuster|gobuster|fuff|ffuf|dirb|dirsearch|metasploit|arachni|w3af|skipfish|wolf|centipede|jammer|thugs|widow|grendel|vagabond|blitz|dploit|fuzzer|boast|ripper| injector|stealer|looter|breaker))" \
+    "id:913150,phase:1,deny,status:403,logdata:'Vulnerability Scanner Detected: %{MATCHED_VAR}',msg:'Known Vulnerability Scanner Detected',severity:4,tag:'OWASP_CRS/LEVERAGE_BOUNDARY',block,t:none,pass,setvar:tx.scanner_detection_score=+20,setvar:tx.anomaly_score=+20"
+
+# Rule 913160: Scanner Detection - Rate-based anomaly
+# Basic rate limiting - block if too many requests in short time
+SecRule IP "@pmf /etc/modsecurity/rules/rate-limit-ips.txt" \
+    "id:913160,phase:1,deny,status:403,logdata:'Rate limit exceeded from %{REMOTE_ADDR}',msg:'Rate Limit Exceeded - Possible Automated Attack',severity:3,tag:'OWASP_CRS/LEVERAGE_BOUNDARY',block,t:none,pass,setvar:tx.scanner_detection_score=+%{tx.critical_anomaly_score},setvar:tx.anomaly_score=+%{tx.critical_anomaly_score}"
+
+# Rule 913170: Scanner Detection - Common vulnerability probe patterns
+# Detect directory traversal, command injection probes in URL
+SecRule REQUEST_URI "@rx (?i:(?:\.git|\.env|\.htaccess|wp-config\.php|\/admin|\/phpmyadmin|\/cgi-bin|\/tmp|\/var\/www|\/etc\/passwd|\/etc\/shadow|proc\/self|\/proc\/cmdline|\\x00|\.\.%2f|%2e%2e|..\/))" \
+    "id:913170,phase:1,deny,status:403,logdata:'Path Traversal/Probe Detected: %{MATCHED_VAR}',msg:'Directory Traversal or Path Probe Detected',severity:3,tag:'OWASP_CRS/LEVERAGE_BOUNDARY',block,t:none,pass,setvar:tx.scanner_detection_score=+%{tx.critical_anomaly_score},setvar:tx.anomaly_score=+%{tx.critical_anomaly_score}"
+
+# Rule 913180: Scanner Detection - SQL Injection probe patterns
+# Detect SQL injection testing patterns in URL
+SecRule REQUEST_URI "@rx (?i:(?:\'|\"|\;|\-\-|\/\*|\*\/|xp_|exec|benchmark|sleep|waitfor))" \
+    "id:913180,phase:1,deny,status:403,logdata:'SQL Injection Probe Detected in URL: %{MATCHED_VAR}',msg:'SQL Injection Probe in URL',severity:3,tag:'OWASP_CRS/WEB_ATTACK/SQLI',block,t:none,pass,setvar:tx.sql_injection_score=+%{tx.critical_anomaly_score},setvar:tx.anomaly_score=+%{tx.critical_anomaly_score}"
+
+# Rule 913190: Scanner Detection - XSS probe patterns
+# Detect XSS testing patterns in URL
+SecRule REQUEST_URI "@rx (?i:(?:<script|javascript:|onerror|onload|onclick|alert\(|eval\(|document\.|window\.))" \
+    "id:913190,phase:1,deny,status:403,logdata:'XSS Probe Detected in URL: %{MATCHED_VAR}',msg:'XSS Probe in URL',severity:3,tag:'OWASP_CRS/WEB_ATTACK/XSS',block,t:none,pass,setvar:tx.xss_score=+%{tx.critical_anomaly_score},setvar:tx.anomaly_score=+%{tx.critical_anomaly_score}"

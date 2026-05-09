@@ -1,0 +1,37 @@
+# Custom SQL Injection Detection Rules for ShopHub WAF
+# OWASP CRS style rules for blocking SQL injection attempts
+
+# Rule 942100: SQL Injection Detection - Basic patterns
+# This rule detects common SQL injection patterns in arguments
+SecRule ARGS "@rx (?i:(?:\b(?:(?:uni(?:on|xon)|concat|convert)\b|having|where|group\s+by|order\s+by)\b(?:(?:\'|\")?[a-zA-Z0-9_]+(?:(?:\'|\")?\.)?[a-zA-Z0-9_]+(?:\'|\")?))|(?:(?:select\b(?:(?:\'|\")?[a-zA-Z0-9_]+(?:(?:\'|\")?\.)?[a-zA-Z0-9_]+|\b(?:having|where)\b.*\b(?:select|where|from)\b)|(?:insert|update|delete|drop|create|alter|truncate)\b\s+(?:into|table|database|index)\b))" \
+    "id:942100,phase:2,deny,status:403,logdata:'SQL Injection Attempt Detected - Pattern Match: %{MATCHED_VAR}',msg:'SQL Injection Attack',severity:2,tag:'OWASP_CRS/WEB_ATTACK/SQLI',tag:'OWASP_CRS/LEVERAGE_BOUNDARY',tag:'PCI/6.5.2',tag:'WASCTC/WASC-19',tag:'OWASP_TOP_10/A3',block,t:none,pass,setvar:tx.sql_injection_score=+%{tx.critical_anomaly_score},setvar:tx.anomaly_score=+%{tx.critical_anomaly_score}"
+
+# Rule 942110: SQL Injection Detection - UNION based
+# Detects UNION-based SQL injection attempts
+SecRule ARGS "@rx (?i:\bunion\s+(?:all\s+)?select\b)" \
+    "id:942110,phase:2,deny,status:403,logdata:'SQL Injection - UNION SELECT Detected',msg:'SQL Injection Attack - UNION SELECT',severity:2,tag:'OWASP_CRS/WEB_ATTACK/SQLI',tag:'PCI/6.5.2',tag:'OWASP_TOP_10/A3',block,t:none,pass,setvar:tx.sql_injection_score=+%{tx.critical_anomaly_score},setvar:tx.anomaly_score=+%{tx.critical_anomaly_score}"
+
+# Rule 942130: SQL Injection Detection - Conditional queries
+# Detects OR-based SQL injection in WHERE clauses
+SecRule ARGS "@rx (?i:\b(or|and)\s+(?:true|1|1=1|'a'='a|\"(?:\")?[a-zA-Z0-9_]+(?:\")?\s*=\s*(?:\")?[a-zA-Z0-9_]+(?:\")?)" \
+    "id:942130,phase:2,deny,status:403,logdata:'SQL Injection - OR Condition Detected',msg:'SQL Injection Attack - Conditional Query',severity:2,tag:'OWASP_CRS/WEB_ATTACK/SQLI',tag:'PCI/6.5.2',tag:'OWASP_TOP_10/A3',block,t:none,pass,setvar:tx.sql_injection_score=+%{tx.critical_anomaly_score},setvar:tx.anomaly_score=+%{tx.critical_anomaly_score}"
+
+# Rule 942140: SQL Injection Detection - Comment patterns
+# Detects SQL comments used in injection attacks
+SecRule ARGS "@rx (?i:--|/\*|\*/|xp_|sp_|waitfor\s+delay|benchmark|sleep\s*\()" \
+    "id:942140,phase:2,deny,status:403,logdata:'SQL Injection - Comment/Time-based Detected',msg:'SQL Injection Attack - Dangerous Keywords',severity:2,tag:'OWASP_CRS/WEB_ATTACK/SQLI',tag:'PCI/6.5.2',tag:'OWASP_TOP_10/A3',block,t:none,pass,setvar:tx.sql_injection_score=+%{tx.critical_anomaly_score},setvar:tx.anomaly_score=+%{tx.critical_anomaly_score}"
+
+# Rule 942160: SQL Injection Detection - Simple quote patterns
+# Detects unmatched quotes that may indicate SQL injection
+SecRule ARGS "@rx (?i:'(?:\s*(?:or|and|union|select|insert|update|delete)\b|[^']*')|(?:\s*(?:or|and|union|select)\s+[^']*')" \
+    "id:942160,phase:2,deny,status:403,logdata:'SQL Injection - Quote Pattern Detected',msg:'SQL Injection Attack - Unbalanced Quotes',severity:2,tag:'OWASP_CRS/WEB_ATTACK/SQLI',tag:'PCI/6.5.2',tag:'OWASP_TOP_10/A3',block,t:none,pass,setvar:tx.sql_injection_score=+%{tx.critical_anomaly_score},setvar:tx.anomaly_score=+%{tx.critical_anomaly_score}"
+
+# Rule 942190: SQL Injection Detection - SLEEP/BENCHMARK
+# Detects time-based blind SQL injection patterns
+SecRule ARGS "@rx (?i:(?:\bsleep\s*\(\s*\d+\s*\)|benchmark\s*\(|waitfor\s+delay\s+|pg_sleep\s*\())" \
+    "id:942190,phase:2,deny,status:403,logdata:'SQL Injection - Time-based Detected',msg:'SQL Injection Attack - Time-based Blind',severity:2,tag:'OWASP_CRS/WEB_ATTACK/SQLI',tag:'PCI/6.5.2',tag:'OWASP_TOP_10/A3',block,t:none,pass,setvar:tx.sql_injection_score=+%{tx.critical_anomaly_score},setvar:tx.anomaly_score=+%{tx.critical_anomaly_score}"
+
+# Rule 942200: SQL Injection Detection - Information Schema
+# Detects attempts to access information schema
+SecRule ARGS "@rx (?i:(?:information_schema|information_schema\.)(?:tables|columns|schemata))" \
+    "id:942200,phase:2,deny,status:403,logdata:'SQL Injection - Information Schema Detected',msg:'SQL Injection Attack - Information Schema Access',severity:2,tag:'OWASP_CRS/WEB_ATTACK/SQLI',tag:'PCI/6.5.2',tag:'OWASP_TOP_10/A3',block,t:none,pass,setvar:tx.sql_injection_score=+%{tx.critical_anomaly_score},setvar:tx.anomaly_score=+%{tx.critical_anomaly_score}"
